@@ -159,6 +159,8 @@ void vrok::Player::Run() {
             while ((metadata = _decoder->PopMetadataEvent()) != nullptr) {
                 if (_events) {
                     _events->OnMetadataUpdate(metadata);
+                } else {
+                    Metadata::Destory(metadata);
                 }
             }
 
@@ -206,6 +208,8 @@ void vrok::Player::Run() {
             while ((metadata = _decoder->PopMetadataEvent()) != nullptr) {
                 if (_events) {
                     _events->OnMetadataUpdate(metadata);
+                } else {
+                    Metadata::Destory(metadata);
                 }
             }
 

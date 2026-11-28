@@ -2,7 +2,7 @@ OBJECTS= \
     threadpool.o \
     queue.o \
     buffer.o \
-    ffmpeg.o \
+    audiofiledecoder.o \
     jbufferout.o \
     bgpoint.o \
     debug.o \
@@ -21,6 +21,7 @@ OBJECTS= \
     notify.o \
     vumeter.o \
     resampler.o \
+    metadata.o \
     common.o
 JNI_OBJECTS= \
     jni_exposer.o
@@ -31,13 +32,13 @@ DEFINES=-DDEBUG
 JNI_INCLUDE= -I/usr/lib/jvm/default-java/include -I/usr/lib/jvm/default-java/include/linux
 CFLAGS= -g -O2 -fPIC  -DUSE_OOURA $(JNI_INCLUDE) $(DEFINES)
 CXXFLAGS= -g -O2 -fPIC -std=c++11 -DUSE_OOURA $(JNI_INCLUDE) $(DEFINES)
-LDFLAGS= -shared -lavformat -lavcodec -lavutil -lasound -lsamplerate -lao
+LDFLAGS= -shared -lasound -lsamplerate -lao
 JNI_LIBNAME = libvrok_jni.so
 
 all: $(JNI_LIBNAME)   javatest 
 
 $(JNI_LIBNAME): $(OBJECTS)  $(JNI_OBJECTS)
-	$(CC) $(LDFLAGS) $(OBJECTS) $(JNI_OBJECTS)  -o $@
+	$(CXX) $(LDFLAGS) $(OBJECTS) $(JNI_OBJECTS)  -o $@
 
 
 runtest: javatest 
@@ -50,3 +51,5 @@ clean:
 	rm *.o
 	rm *.so
 	rm *.class
+
+audiofiledecoder.o: audiofiledecoder.h thirdparty/dr_libs/dr_mp3.h thirdparty/dr_libs/dr_wav.h thirdparty/dr_libs/dr_flac.h

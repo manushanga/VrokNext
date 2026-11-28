@@ -23,7 +23,7 @@ def get_file_list(path):
             filepath = os.path.join(dp, f)
             #print(filepath)
             if os.path.isfile(filepath):
-                if (f.endswith("mp3") or f.endswith("MP3") or f.endswith("flac") or f.endswith('opus') or f.endswith('m4a') or f.endswith('webm')):
+                if f.lower().endswith((".mp3", ".wav", ".flac")):
                     list.append(filepath)
     return list
 #p = pa.PyAudio()
@@ -53,7 +53,6 @@ fir = vrok.EffectSSEQ()
 out = vrok.DriverPulse()
 #outJ = vrok.DriverJBufferOut();
 #outPy = vrok.DriverPyOut();
-dec = vrok.DecoderFFMPEG.Create()
 #def PyOutOnBuffer(ndarray):
 #    data = ndarray[0].astype(numpy.float32)
 
@@ -100,18 +99,20 @@ events = vrok.PlayerEvents()
 def QueueNextCueSheet():
     r.filename = cue_file
     offset = random.choice(cue_sheet)
-    dec = vrok.DecoderFFMPEG.Create()
     print(r.filename)
-    print(dec.Open(r))
+    dec = vrok.AudioFileDecoder.Create(r)
+    if dec is None:
+        return
     print("00000ss")
     dec.SetPositionInSeconds(offset)
     pl.SubmitForPlayback(dec)
 def QueueNextCueSheetNow():
     r.filename = cue_file
     offset = random.choice(cue_sheet)
-    dec = vrok.DecoderFFMPEG.Create()
     print(r.filename)
-    print(dec.Open(r))
+    dec = vrok.AudioFileDecoder.Create(r)
+    if dec is None:
+        return
     print("00000ss")
     dec.SetPositionInSeconds(offset)
     pl.SubmitForPlaybackNow(dec)
@@ -119,17 +120,19 @@ def QueueNextCueSheetNow():
 
 def QueueNext():
     r.filename = random.choice(files)
-    dec = vrok.DecoderFFMPEG.Create()
     print(r.filename)
-    print(dec.Open(r))
+    dec = vrok.AudioFileDecoder.Create(r)
+    if dec is None:
+        return
     print("00000ss")
     dec.SetPositionInSeconds(100)
     pl.SubmitForPlayback(dec)
 def QueueNextNow():
     r.filename = random.choice(files)
-    dec = vrok.DecoderFFMPEG.Create()
     print(r.filename)
-    print(dec.Open(r))
+    dec = vrok.AudioFileDecoder.Create(r)
+    if dec is None:
+        return
     pl.SubmitForPlaybackNow(dec)
 
 
@@ -138,9 +141,10 @@ def QueueFile(ffile):
     
     r = vrok.Resource()
     r.filename = ffile
-    dec = vrok.DecoderFFMPEG.Create()
     print(r.filename)
-    print(dec.Open(r))
+    dec = vrok.AudioFileDecoder.Create(r)
+    if dec is None:
+        return
     pl.SubmitForPlaybackNow(dec)
 
 if not cue_sheet is None:
@@ -157,7 +161,9 @@ comp = compman.GetComponent("SSEQ:0");
 if (comp != None):
     print("FIRRRR")
     
-print(dec.Open(r))
+dec = vrok.AudioFileDecoder.Create(r)
+if dec is None:
+    sys.exit(f"Cannot play {r.filename}")
 
 outX = out
 pl.RegisterSink(outX)

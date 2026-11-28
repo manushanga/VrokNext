@@ -19,7 +19,7 @@
 #include "common.h"
 #include "effect.h"
 #include "eq.h"
-#include "ffmpeg.h"
+#include "audiofiledecoder.h"
 #include "fir.h"
 #include "player.h"
 #include "preamp.h"
@@ -46,21 +46,20 @@ class PlayerEvents : public vrok::Player::Events {
 public:
     CBData data;
     void QueueNext() {
-        vrok::Resource *res = new vrok::Resource();
-        vrok::Decoder *decoder = new vrok::DecoderFFMPEG();
+        vrok::Resource res;
         std::vector<std::string> files;
         foreach (QFileInfo f, *(data.list)) {
             if (f.isFile()) {
                 files.push_back(f.absoluteFilePath().toStdString());
             }
         }
-        if (data.list->size()) {
+        if (!files.empty()) {
             std::cout << "-----------" << std::endl;
 
-            res->_filename = files[rand() % files.size()];
-            DBG(0, res->_filename);
+            res._filename = files[rand() % files.size()];
+            DBG(0, res._filename);
 
-            if (decoder->Open(res)) {
+            if (auto *decoder = vrok::AudioFileDecoder::Create(&res)) {
                 data.pOut->Flush();
                 data.pSSEQ->Flush();
                 data.player->Flush();
@@ -113,15 +112,14 @@ void process(QString query) {
 
     if (got_track) {
         if (track_id < filelist.size()) {
-            vrok::Resource *res = new vrok::Resource;
-            res->_filename = filelist[track_id].absoluteFilePath().toStdString();
+            vrok::Resource res;
+            res._filename = filelist[track_id].absoluteFilePath().toStdString();
 
             pl->Flush();
             out->Flush();
             pSSEQ->Flush();
             pFIR->Flush();
-            vrok::Decoder *decoder = new vrok::DecoderFFMPEG();
-            if (decoder->Open(res))
+            if (auto *decoder = vrok::AudioFileDecoder::Create(&res))
                 pl->SubmitForPlayback(decoder);
         } else {
             WARN(9, "invalid index");
@@ -134,11 +132,10 @@ void process(QString query) {
         track_id = query.section(' ', 1, 1).toInt();
         if (track_id < filelist.size()) {
 
-            vrok::Resource *res = new vrok::Resource;
-            res->_filename = filelist[track_id].absoluteFilePath().toStdString();
+            vrok::Resource res;
+            res._filename = filelist[track_id].absoluteFilePath().toStdString();
 
-            vrok::Decoder *decoder = new vrok::DecoderFFMPEG();
-            if (decoder->Open(res))
+            if (auto *decoder = vrok::AudioFileDecoder::Create(&res))
                 pl->SubmitForPlayback(decoder);
 
         } else {
@@ -147,11 +144,10 @@ void process(QString query) {
         }
 
     } else if (command.compare("open") == 0) {
-        vrok::Resource *res = new vrok::Resource;
-        res->_filename = query.section(' ', 1).toStdString();
+        vrok::Resource res;
+        res._filename = query.section(' ', 1).toStdString();
 
-        vrok::Decoder *decoder = new vrok::DecoderFFMPEG();
-        if (decoder->Open(res))
+        if (auto *decoder = vrok::AudioFileDecoder::Create(&res))
             pl->SubmitForPlayback(decoder);
 
     } else if (command.compare("setc") == 0) {
@@ -305,7 +301,7 @@ int main(int argc, char *argv[])
 
         process(line.c_str());
 
-       //cout<<res->_filename<<endl;
+       //cout<<res._filename<<endl;
 
     }*/
     return 0;

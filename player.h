@@ -20,6 +20,7 @@
 
 #include "bgpoint.h"
 #include "decoder.h"
+#include "metadata.h"
 #include "queue.h"
 
 #include <atomic>
@@ -30,7 +31,7 @@ class Player : public BufferGraph::Point, public Component {
 public:
     class Events {
     public:
-        virtual void OnMetadataUpdate(Metadata *metadata) { }
+        virtual void OnMetadataUpdate(Metadata *metadata) { Metadata::Destory(metadata); }
         virtual void QueueNext() = 0;
     };
 

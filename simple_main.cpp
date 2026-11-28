@@ -1,7 +1,7 @@
 #include "component.h"
 #include "componentmanager.h"
 #include "eq.h"
-#include "ffmpeg.h"
+#include "audiofiledecoder.h"
 #include "metadata.h"
 #include "notifier_impl.h"
 #include "player.h"
@@ -18,11 +18,6 @@ float BandValues[] = {5.0, 4.0, 3.0, 0.0, -0.2, -0.3, -0.5, -0.4, -0.3, -0.2, -0
 Player player;
 Resampler resampler;
 EffectSSEQ eq;
-#ifdef __APPLE__
-DriverAudioOut out;
-#else
-DriverPulse out;
-#endif
 ThreadPool pool(2);
 
 std::string filename;
@@ -41,6 +36,11 @@ public:
 };
 PlayerEv playerEv;
 void Setup() {
+#ifdef __APPLE__
+    static DriverAudioOut out;
+#else
+    static DriverPulse out;
+#endif
     Notify::GetInstance()->SetNotifier(new CNotifier);
     player.SetEvents(&playerEv);
     player.SetQueueNext(true);
@@ -74,11 +74,10 @@ void Setup() {
 }
 
 void Play(const std::string &filename) {
-    DecoderFFMPEG *dec = new DecoderFFMPEG();
     Resource res;
     res._filename = filename;
-    if (dec->Open(&res))
-        player.SubmitForPlayback(dec);
+    if (auto *decoder = AudioFileDecoder::Create(&res))
+        player.SubmitForPlayback(decoder);
 }
 int main(int argc, char **argv) {
     if (argc != 2) {
@@ -86,7 +85,13 @@ int main(int argc, char **argv) {
         return 1;
     }
     filename = argv[1];
+    Resource resource{filename};
+    auto *decoder = AudioFileDecoder::Create(&resource);
+    if (!decoder) {
+        std::cerr << "Cannot play " << filename << "\n";
+        return 1;
+    }
     Setup();
-    Play(filename);
+    player.SubmitForPlayback(decoder);
     pool.JoinThreads();
 }

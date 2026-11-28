@@ -15,7 +15,7 @@ def get_file_list(path):
         for f in fn:
             filepath = os.path.join(dp, f)
             #print(filepath)
-            if os.path.isfile(filepath) and (f.endswith("mp3") or f.endswith("MP3") or f.endswith("flac")):
+            if os.path.isfile(filepath) and f.lower().endswith((".mp3", ".wav", ".flac")):
                 list.append(filepath)
     return list
 
@@ -27,7 +27,6 @@ for path in sys.argv:
 pl = vrok.Player()
 fir = vrok.EffectFIR()
 out = vrok.DriverAlsa()
-dec = vrok.DecoderFFMPEG.Create()
 
 for device in out.GetDeviceInfo():
     print(device.name)
@@ -44,14 +43,13 @@ def worker(fir):
 
 th = threading.Thread(target=worker,args=[out])
 
-th.start()
-
 events = vrok.PlayerEvents()
 def QueueNext():
     r.filename = random.choice(files)
     print(r.filename)
-    decNew = vrok.DecoderFFMPEG.Create()
-    decNew.Open(r)
+    decNew = vrok.AudioFileDecoder.Create(r)
+    if decNew is None:
+        return
     pl.SubmitForPlayback(decNew)
     
 events.QueueNext = QueueNext
@@ -63,7 +61,11 @@ comp = compman.GetComponent("FIR filter:0");
 if (comp != None):
     prop = compman.GetProperty(comp,"wet_vol");
     compman.SetProperty(comp,prop, "2.0"); 
-print(dec.Open(r))
+dec = vrok.AudioFileDecoder.Create(r)
+if dec is None:
+    sys.exit(f"Cannot play {r.filename}")
+
+th.start()
 
 pl.RegisterSink(fir)
 fir.RegisterSource(pl)
@@ -92,14 +94,16 @@ def play(index):
     r.filename = files[index]
     print(files[index])
     
-    decNew = vrok.DecoderFFMPEG.Create()
-    decNew.Open(r)
+    decNew = vrok.AudioFileDecoder.Create(r)
+    if decNew is None:
+        return "Cannot open audio file", 415
     pl.SubmitForPlayback(decNew)
 
     pl.Flush()
     fir.Flush()
     out.Flush()
-    
+    return "", 204
+
 @app.route("/find")
 def find():
     match = request.args.get('match', 0, type=str)

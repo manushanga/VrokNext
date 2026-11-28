@@ -5,7 +5,6 @@ set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil)
 
 if(APPLE)
     pkg_check_modules(AO REQUIRED IMPORTED_TARGET ao)
@@ -21,7 +20,7 @@ file(GLOB COMMON_SRC
     "threadpool.*"
     "queue.*"
     "buffer.*"
-    "ffmpeg.*"
+    "audiofiledecoder.*"
     "bgpoint.*"
     "debug.*"
     "driver.*"
@@ -47,7 +46,7 @@ file(GLOB COMMON_SRC
 
 add_library(vrok SHARED ${COMMON_SRC} ${AUDIO_SOURCE})
 target_compile_definitions(vrok PRIVATE USE_OOURA $<$<CONFIG:Debug>:DEBUG>)
-target_link_libraries(vrok PRIVATE PkgConfig::FFMPEG Threads::Threads)
+target_link_libraries(vrok PRIVATE Threads::Threads)
 # The selected driver's public header includes its backend's headers.
 target_link_libraries(vrok PUBLIC ${AUDIO_LIBRARY})
 

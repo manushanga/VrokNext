@@ -15,7 +15,7 @@
 #include "componentmanager.h"
 #include "effect.h"
 #include "eq.h"
-#include "ffmpeg.h"
+#include "audiofiledecoder.h"
 #include "fir.h"
 #include "jbufferout.h"
 #include "notifier_impl.h"
@@ -25,6 +25,7 @@
 #include "threadpool.h"
 
 using namespace boost::python;
+namespace Vrok = vrok;
 
 namespace p = boost::python;
 namespace np = boost::python::numpy;
@@ -179,12 +180,10 @@ BOOST_PYTHON_MODULE(vrok) {
 
     class_<Vrok::Resource, boost::noncopyable>("Resource", boost::python::init<>())
             .def_readwrite("filename", &Vrok::Resource::_filename);
-    class_<Vrok::DecoderFFMPEG, bases<Vrok::Decoder>, boost::noncopyable>("DecoderFFMPEG",
-                                                                          boost::python::init<>())
-            .def("Open", &Vrok::DecoderFFMPEG::Open)
-            .def("Close", &Vrok::DecoderFFMPEG::Close)
-            .def("SetPositionInSeconds", &Vrok::DecoderFFMPEG::SetPositionInSeconds)
-            .def("Create", &Vrok::DecoderFFMPEG::Create, return_value_policy<reference_existing_object>())
+    class_<Vrok::AudioFileDecoder, bases<Vrok::Decoder>, boost::noncopyable>("AudioFileDecoder", no_init)
+            .def("Close", &Vrok::AudioFileDecoder::Close)
+            .def("SetPositionInSeconds", &Vrok::AudioFileDecoder::SetPositionInSeconds)
+            .def("Create", &Vrok::AudioFileDecoder::Create, return_value_policy<reference_existing_object>())
             .staticmethod("Create");
 
     class_<Vrok::Player, bases<BufferGraph::Point, Vrok::Component, Runnable>, boost::noncopyable>(

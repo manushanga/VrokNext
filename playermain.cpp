@@ -5,7 +5,7 @@
 #include "cuesheet.h"
 #include "effect.h"
 #include "eventcallbacks.h"
-#include "ffmpeg.h"
+#include "audiofiledecoder.h"
 #include "mpris2.h"
 #include "notifier_impl.h"
 #include "notify.h"
@@ -111,13 +111,13 @@ playercontext *plctx_create() {
     return ctx;
 }
 void randomplay(playercontext *ctx, playlist *pl) {
-    vrok::DecoderFFMPEG *dec = new vrok::DecoderFFMPEG();
     int index = rand() % pl->list.size();
-    vrok::Resource *res = new vrok::Resource{ pl->list[index].url };
+    vrok::Resource res{ pl->list[index].url };
     printf("Playing: %s %lu\n", pl->list[index].title.c_str(), pl->list[index].seekto);
-    dec->Open(res);
-    dec->SetPositionInSeconds(pl->list[index].seekto);
-    ctx->player.SubmitForPlayback(dec);
+    if (auto *decoder = vrok::AudioFileDecoder::Create(&res)) {
+        decoder->SetPositionInSeconds(pl->list[index].seekto);
+        ctx->player.SubmitForPlayback(decoder);
+    }
 }
 void on_event_playpause(void *user) {
     playercontext *ctx = (playercontext *)user;

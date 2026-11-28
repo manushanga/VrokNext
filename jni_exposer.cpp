@@ -7,7 +7,7 @@
 #include "alsa.h"
 #include "componentmanager.h"
 #include "eq.h"
-#include "ffmpeg.h"
+#include "audiofiledecoder.h"
 #include "fir.h"
 #include "jbufferout.h"
 #include "notifier_impl.h"
@@ -173,9 +173,8 @@ void JoinThreads() {
 }
 
 void SubmitForPlayback(vrok::Resource *resource) {
-    vrok::Decoder *dec = new vrok::DecoderFFMPEG();
-    dec->Open(resource);
-    pl->SubmitForPlayback(dec);
+    if (auto *decoder = vrok::AudioFileDecoder::Create(resource))
+        pl->SubmitForPlayback(decoder);
 }
 
 void PausePlayer() {

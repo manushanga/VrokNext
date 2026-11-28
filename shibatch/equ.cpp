@@ -85,7 +85,7 @@ void rfft(int n,int isign,REAL *x)
 
 #ifdef USE_OOURA
 
-#elif defined(USE_FFMPEG) || defined(USE_SHIBATCH)
+#elif defined(USE_SHIBATCH)
 extern "C" void rfft(int n,int isign,REAL *x);
 #endif
 
