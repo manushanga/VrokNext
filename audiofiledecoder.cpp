@@ -1,12 +1,23 @@
+#if defined(__ANDROID__) && !defined(_FILE_OFFSET_BITS)
+#define _FILE_OFFSET_BITS 64
+#endif
 #include "audiofiledecoder.h"
+#ifndef _WIN32
+#include <cerrno>
+#include <poll.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 #include "metadata.h"
 
 #include <algorithm>
+#include <climits>
 #include <codecvt>
 #include <cstring>
 #include <limits>
 #include <locale>
 
+#define DRMP3_DATA_CHUNK_SIZE 16384
 #define DR_MP3_IMPLEMENTATION
 #include "thirdparty/dr_libs/dr_mp3.h"
 #define DR_WAV_IMPLEMENTATION
@@ -160,6 +171,95 @@ struct AudioFileDecoder::Stream {
     uint64_t position = 0;
     std::unique_ptr<Metadata> metadata{Metadata::Create()};
 
+#ifndef _WIN32
+    int fd = -1;
+    int64_t start = 0;
+    int64_t length = -1;
+    int64_t cursor = 0;
+
+    bool sequential = false;
+    std::function<bool()> cancelled;
+    unsigned char header[12]{};
+    size_t headerSize = 0;
+    enum class Format { Probe, Flac, Wave, Mp3 };
+
+    size_t ReadPipe(void *buffer, size_t count) {
+        auto *out = static_cast<unsigned char *>(buffer);
+        size_t done = 0;
+        while (done < count && !(cancelled && cancelled())) {
+            pollfd ready{fd, POLLIN, 0};
+            const int result = poll(&ready, 1, 100);
+            if (result == 0 || (result < 0 && errno == EINTR)) continue;
+            if (result < 0) break;
+            const auto bytes = read(fd, out + done, std::min<size_t>(count - done, INT_MAX));
+            if (bytes < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+            if (bytes <= 0) break;
+            done += bytes;
+        }
+        return done;
+    }
+
+    static size_t ReadBytes(void *user, void *buffer, size_t count) {
+        auto &s = *static_cast<Stream *>(user);
+        const auto limit = s.length >= 0 ? s.length : INT64_MAX - s.start;
+        count = std::min<uint64_t>(count, limit - s.cursor);
+        if (s.sequential) {
+            size_t replay = 0;
+            if (s.cursor < static_cast<int64_t>(s.headerSize)) {
+                replay = std::min<size_t>(count, s.headerSize - s.cursor);
+                memcpy(buffer, s.header + s.cursor, replay);
+            }
+            const auto n = replay + s.ReadPipe(static_cast<unsigned char *>(buffer) + replay, count - replay);
+            s.cursor += n;
+            return n;
+        }
+        ssize_t n;
+        do {
+            n = pread(s.fd, buffer, std::min<size_t>(count, INT_MAX), s.start + s.cursor);
+        } while (n < 0 && errno == EINTR);
+        if (n <= 0) return 0;
+        s.cursor += n;
+        return static_cast<size_t>(n);
+    }
+
+    template<class Origin>
+    static unsigned int SeekBytes(void *user, int offset, Origin origin) {
+        auto &s = *static_cast<Stream *>(user);
+        // The three dr_libs seek enums use the same start/current/end ordering.
+        int64_t base;
+        switch (static_cast<int>(origin)) {
+        case DRWAV_SEEK_SET: base = 0; break;
+        case DRWAV_SEEK_CUR: base = s.cursor; break;
+        case DRWAV_SEEK_END:
+            if (s.length < 0) return false;
+            base = s.length;
+            break;
+        default: return false;
+        }
+        const auto limit = s.length >= 0 ? s.length : INT64_MAX - s.start;
+        if (offset < -base || offset > limit - base) return false;
+        if (s.sequential) {
+            int64_t remaining = base + offset - s.cursor;
+            if (remaining < 0) return false;
+            unsigned char discard[4096];
+            while (remaining > 0) {
+                const size_t chunk = std::min<int64_t>(remaining, sizeof(discard));
+                if (ReadBytes(user, discard, chunk) != chunk) return false;
+                remaining -= chunk;
+            }
+            return true;
+        }
+        s.cursor = base + offset;
+        return true;
+    }
+
+    template<class Int64>
+    static unsigned int TellBytes(void *user, Int64 *cursor) {
+        *cursor = static_cast<Stream *>(user)->cursor;
+        return true;
+    }
+#endif
+
     ~Stream() {
         if (flac)
             drflac_close(flac);
@@ -170,6 +270,30 @@ struct AudioFileDecoder::Stream {
     }
 
     bool Open(const char *filename) {
+#ifndef _WIN32
+        Format format = Format::Probe;
+        if (fd >= 0) {
+            if (sequential) {
+                headerSize = ReadPipe(header, length < 0 ? sizeof(header) :
+                                      std::min<int64_t>(length, sizeof(header)));
+                if (headerSize < sizeof(header)) return false;
+                if (!memcmp(header, "fLaC", 4) || !memcmp(header, "OggS", 4))
+                    format = Format::Flac;
+                else if (!memcmp(header + 8, "WAVE", 4) || !memcmp(header, "riff", 4) ||
+                         !memcmp(header, "FORM", 4))
+                    format = Format::Wave;
+                else if (!memcmp(header, "ID3", 3) || (header[0] == 0xff && (header[1] & 0xe0) == 0xe0))
+                    format = Format::Mp3;
+                else
+                    return false;
+            }
+            if (format == Format::Probe || format == Format::Flac)
+                flac = drflac_open_with_metadata(ReadBytes, SeekBytes, TellBytes,
+                [](void *user, drflac_metadata *block) {
+                    ReadFlacMetadata(static_cast<Stream *>(user)->metadata.get(), block);
+                }, this, nullptr);
+        } else
+#endif
         flac = drflac_open_file_with_metadata(filename, ReadFlacMetadata, metadata.get(), nullptr);
         if (flac) {
             channels = flac->channels;
@@ -178,6 +302,16 @@ struct AudioFileDecoder::Stream {
             return true;
         }
 
+#ifndef _WIN32
+        if (fd >= 0) {
+            if (format == Format::Flac) return false;
+            cursor = 0;
+            if (format == Format::Probe || format == Format::Wave) {
+                waveOpen = drwav_init_with_metadata(&wave, ReadBytes, SeekBytes, TellBytes, this,
+                                                    sequential ? DRWAV_SEQUENTIAL : 0, nullptr);
+            }
+        } else
+#endif
         waveOpen = drwav_init_file_with_metadata(&wave, filename, 0, nullptr);
         if (waveOpen) {
             switch (wave.translatedFormatTag) {
@@ -198,11 +332,24 @@ struct AudioFileDecoder::Stream {
             return true;
         }
 
+#ifndef _WIN32
+        if (fd >= 0) {
+            if (format == Format::Wave) return false;
+            cursor = 0;
+            mp3Open = drmp3_init(&mp3, ReadBytes, sequential ? nullptr : &SeekBytes<drmp3_seek_origin>, TellBytes,
+                sequential ? nullptr : +[](void *user, const drmp3_metadata *block) {
+                    ReadMp3Metadata(static_cast<Stream *>(user)->metadata.get(), block);
+                }, this, nullptr);
+        } else
+#endif
         mp3Open = drmp3_init_file_with_metadata(&mp3, filename, ReadMp3Metadata, metadata.get(), nullptr);
         if (!mp3Open)
             return false;
         channels = mp3.channels;
         sampleRate = mp3.sampleRate;
+#ifndef _WIN32
+        if (sequential) return true; // A radio stream has no final frame to count.
+#endif
         totalFrames = drmp3_get_pcm_frame_count(&mp3);
         return totalFrames != 0;
     }
@@ -233,6 +380,34 @@ AudioFileDecoder *AudioFileDecoder::Create(Resource *resource) {
         return nullptr;
     return decoder.release();
 }
+
+#ifndef _WIN32
+std::unique_ptr<AudioFileDecoder> AudioFileDecoder::CreateFromFd(int fd, int64_t start, int64_t length,
+                                                                 std::function<bool()> cancelled) {
+    if (fd < 0 || start < 0 || length < -1 || length > INT64_MAX - start)
+        return nullptr;
+    struct stat info{};
+    if (fstat(fd, &info) != 0) return nullptr;
+    if (S_ISREG(info.st_mode)) {
+        if (start > info.st_size || length > info.st_size - start) return nullptr;
+        if (length < 0) length = info.st_size - start;
+    }
+    auto stream = std::make_unique<Stream>();
+    stream->fd = fd;
+    stream->start = start;
+    stream->length = length;
+    if (lseek(fd, 0, SEEK_CUR) < 0) {
+        if (errno != ESPIPE || start != 0) return nullptr;
+        stream->sequential = true;
+        stream->cancelled = std::move(cancelled);
+    }
+    if (!stream->Open(nullptr) || !stream->channels || !stream->sampleRate ||
+        stream->sampleRate > std::numeric_limits<int>::max()) return nullptr;
+    auto decoder = std::make_unique<AudioFileDecoder>();
+    decoder->_stream = std::move(stream);
+    return decoder;
+}
+#endif
 
 bool AudioFileDecoder::Open(Resource *resource) {
     Close();
@@ -271,7 +446,10 @@ bool AudioFileDecoder::DecoderRun(Buffer *buffer, BufferConfig *config) {
         return false;
 
     auto &stream = *_stream;
-    const uint64_t seek = _seekInSeconds.exchange(UINT64_MAX);
+    auto seek = _seekInSeconds.exchange(UINT64_MAX);
+#ifndef _WIN32
+    if (stream.sequential) seek = UINT64_MAX;
+#endif
     if (seek != UINT64_MAX) {
         const uint64_t frame = seek * stream.sampleRate;
         if (stream.totalFrames && frame >= stream.totalFrames) {

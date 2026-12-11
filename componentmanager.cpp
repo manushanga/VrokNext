@@ -1,3 +1,9 @@
+/**
+ * 2024 Copyright (C) Madura A.
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
 #include "componentmanager.h"
 #include "debug.h"
 

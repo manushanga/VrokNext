@@ -33,7 +33,7 @@ public:
     const char *ComponentName() { return "JavaBuffer Driver"; }
     const char *Description() { return "Android AudioTrack"; }
     const char *Author() { return "Madura A."; }
-    const char *License() { return "GPL v2"; }
+    const char *License() { return "MIT"; }
 
 private:
     Events *m_events;

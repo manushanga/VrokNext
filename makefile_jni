@@ -11,16 +11,13 @@ OBJECTS= \
     preamp.o \
     player.o \
     fir.o \
-    tapdistortion.o \
     componentmanager.o \
     component.o \
     eq.o \
-    shibatch/equ.o \
-    shibatch/ooura_fft.o \
+    Biquad.o \
     alsa.o \
     notify.o \
     vumeter.o \
-    resampler.o \
     metadata.o \
     common.o
 JNI_OBJECTS= \
@@ -30,9 +27,9 @@ CC=gcc
 CXX=g++
 DEFINES=-DDEBUG
 JNI_INCLUDE= -I/usr/lib/jvm/default-java/include -I/usr/lib/jvm/default-java/include/linux
-CFLAGS= -g -O2 -fPIC  -DUSE_OOURA $(JNI_INCLUDE) $(DEFINES)
-CXXFLAGS= -g -O2 -fPIC -std=c++11 -DUSE_OOURA $(JNI_INCLUDE) $(DEFINES)
-LDFLAGS= -shared -lasound -lsamplerate -lao
+CFLAGS= -g -O2 -fPIC  $(JNI_INCLUDE) $(DEFINES)
+CXXFLAGS= -g -O2 -fPIC -std=c++17 $(JNI_INCLUDE) $(DEFINES)
+LDFLAGS= -shared -lasound -lao
 JNI_LIBNAME = libvrok_jni.so
 
 all: $(JNI_LIBNAME)   javatest 

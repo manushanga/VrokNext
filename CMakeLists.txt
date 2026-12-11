@@ -1,7 +1,7 @@
 cmake_minimum_required (VERSION 3.8)
 
 project (vrok)
-set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
@@ -29,23 +29,20 @@ file(GLOB COMMON_SRC
     "componentmanager.*"
     "component.*"
     "eq.*"
-    "shibatch/equ.*"
-    "shibatch/ooura_fft.*"
-    "resampler/resampler.*"
+    "biquad.*"
     "util/mutil.*"
     "util/fastmath.*"
     "util/sharedmem.*"
     "notify.*"
     "notifier_impl.*"
     "vumeter.*"
-    "resampler.*"
     "common.*"
     "notifier_impl.*"
     "metadata.*"
 )
 
 add_library(vrok SHARED ${COMMON_SRC} ${AUDIO_SOURCE})
-target_compile_definitions(vrok PRIVATE USE_OOURA $<$<CONFIG:Debug>:DEBUG>)
+target_compile_definitions(vrok PRIVATE $<$<CONFIG:Debug>:DEBUG>)
 target_link_libraries(vrok PRIVATE Threads::Threads)
 # The selected driver's public header includes its backend's headers.
 target_link_libraries(vrok PUBLIC ${AUDIO_LIBRARY})

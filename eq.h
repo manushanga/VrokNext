@@ -1,28 +1,15 @@
-/** EQ frontend for ShibachSuperEQ
+/** 17-band biquad equalizer
  * Copyright (C) Madura A.
  *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Lesser General Public
- * License as published by the Free Software Foundation; either
- * version 2 of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
- * Lesser General Public License for more details.
- *
- * You should have received a copy of the GNU Lesser General
- * Public License along with this program; if not, write to the
- * Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
- * Boston, MA 02111-1307, USA.
+ * SPDX-License-Identifier: MIT
  */
 #ifndef SSEQ_H
 #define SSEQ_H
 
 #include "common.h"
 #include "effect.h"
-#include "shibatch/equ.h"
-#include "shibatch/paramlist.hpp"
+#include "biquad.h"
+#include <array>
 #include "util/sharedmem.h"
 
 #define EQ_BAND_COUNT 17
@@ -32,13 +19,14 @@ class EffectSSEQ : public Effect {
 private:
     Property<float> _bands[EQ_BAND_COUNT];
     Property<float> _preamp;
-    SuperEqState _sb_state;
-    void *_sb_paramsroot;
     std::mutex _eq_setting_guard;
-    float *_eq_amp;
+    std::vector<std::array<Biquad, EQ_BAND_COUNT>> _filters;
+    double _mix[EQ_BAND_COUNT]{};
+    double _gain = 1.0;
+    int _sampleRate = 0;
+    int _activeBands = 0;
     shared_memory *_shm;
-    float *_eq_amp_shm;
-    std::vector<char> _desc_buffer;
+    void UpdateFilters();
 
 public:
     EffectSSEQ();
@@ -55,8 +43,8 @@ public:
 
     const char *Description();
 
-    const char *Author() { return "Naoki Shibata, Madura A."; }
-    const char *License() { return "GPL v2"; }
+    const char *Author() { return "Madura A."; }
+    const char *License() { return "MIT"; }
 };
 }
 

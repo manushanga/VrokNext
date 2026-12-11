@@ -164,7 +164,8 @@ void vrok::Player::Run() {
                 }
             }
 
-            if (_decoder->GetPositionInSeconds() + INIT_GAPLESS_SECS > _decoder->GetDurationInSeconds()) {
+            const auto duration = _decoder->GetDurationInSeconds();
+            if (duration && _decoder->GetPositionInSeconds() + INIT_GAPLESS_SECS > duration) {
                 WARN(0, "gapless request")
                 if (_events && _queue_next) {
                     _events->QueueNext();
@@ -271,4 +272,10 @@ void vrok::Player::ResetDecoder() {
 
 vrok::Player::~Player() {
     ResetDecoder();
+    Command command;
+    while (_command_now_queue->Pop(command)) {
+        if (command.type == CommandType::OPEN || command.type == CommandType::OPEN_NOW)
+            delete static_cast<Decoder *>(command.data);
+    }
+    delete _command_now_queue;
 }

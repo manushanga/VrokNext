@@ -10,13 +10,11 @@
 #else
 #include "pulse.h"
 #endif
-#include "resampler.h"
 #include "threadpool.h"
 #include <cassert>
 using namespace vrok;
 float BandValues[] = {5.0, 4.0, 3.0, 0.0, -0.2, -0.3, -0.5, -0.4, -0.3, -0.2, -0.1, 0.0, 0.0, 1.0, 2.0, 3.0, 3.0 };
 Player player;
-Resampler resampler;
 EffectSSEQ eq;
 ThreadPool pool(2);
 
@@ -47,14 +45,11 @@ void Setup() {
 
     player.RegisterSink(&eq);
     eq.RegisterSource(&player);
-    eq.RegisterSink(&resampler);
-    resampler.RegisterSink(&out);
-    resampler.RegisterSource(&eq);
-    out.RegisterSource(&resampler);
+    eq.RegisterSink(&out);
+    out.RegisterSource(&eq);
 
     player.Preallocate();
     eq.Preallocate();
-    resampler.Preallocate();
     out.Preallocate();
 
     Component* comp = ComponentManager::GetSingleton()->GetComponent("ShibatchSuperEQ:0");
@@ -67,7 +62,6 @@ void Setup() {
     
     pool.RegisterWork(0, &player);
     pool.RegisterWork(1, &eq);
-    pool.RegisterWork(0, &resampler);
     pool.RegisterWork(1, &out);
 
     pool.CreateThreads();

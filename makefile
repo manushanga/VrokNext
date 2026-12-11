@@ -9,12 +9,10 @@ OBJECTS= \
     effect.o \
     player.o \
     fir.o \
-    tapdistortion.o \
     componentmanager.o \
     component.o \
     eq.o \
-    shibatch/equ.o \
-    shibatch/ooura_fft.o \
+    Biquad.o \
     util/mutil.o \
     util/sharedmem.o \
     alsa.o \
@@ -31,8 +29,8 @@ PY_OBJECTS= \
 CC=gcc
 CXX=g++
 INCLUDE= -I/usr/include/python3.9 -I/usr/include/x86_64-linux-gnu/python3.9
-CFLAGS= -g -O2 -fPIC  -DUSE_OOURA $(INCLUDE) -DDEBUG
-CXXFLAGS= -g -O2 -fPIC -std=c++11 -DUSE_OOURA $(INCLUDE) -DDEBUG 
+CFLAGS= -g -O2 -fPIC  $(INCLUDE) -DDEBUG
+CXXFLAGS= -g -O2 -fPIC -std=c++17 $(INCLUDE) -DDEBUG
 LDFLAGS= -shared -lao -lasound -lboost_python39 -lboost_numpy39 -lm -lpthread -lpulse-simple
 LIBNAME_PY = vrok.so
 

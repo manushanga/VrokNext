@@ -23,6 +23,7 @@ void vrok::Driver::Run() {
         if (_first_run || (_input_bc != *c)) {
             if (BufferConfigChange(c) == false) {
                 WARN(0, "BufferConfig failed");
+                ReleaseAllSources(buffers);
                 return;
             }
             _first_run = false;

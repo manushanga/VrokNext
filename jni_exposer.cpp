@@ -13,7 +13,6 @@
 #include "notifier_impl.h"
 #include "player.h"
 #include "preamp.h"
-#include "resampler.h"
 #include "threadpool.h"
 
 JavaVM *g_VM = nullptr;
@@ -21,7 +20,6 @@ JavaVM *g_VM = nullptr;
 static vrok::Player *pl = nullptr;
 static vrok::DriverJBufferOut *out = nullptr;
 static vrok::DriverAlsa *outAlsa = nullptr;
-static vrok::Resampler *pResampler = nullptr;
 static vrok::EffectSSEQ *pSSEQ = nullptr;
 static vrok::EffectFIR *pFIR = nullptr;
 static vrok::Component *current = nullptr;
@@ -89,7 +87,6 @@ void CreateContext() {
     pl = new vrok::Player;
     outAlsa = new vrok::DriverAlsa;
     out = new vrok::DriverJBufferOut;
-    pResampler = new vrok::Resampler;
     pSSEQ = new vrok::EffectSSEQ;
     pFIR = new vrok::EffectFIR;
     pool = new vrok::ThreadPool(4);
@@ -122,43 +119,21 @@ void RegisterSink(BufferGraph::Point *parent, BufferGraph::Point *sink) {
 
 void CreateThreads() {
     DBG(0, "player");
-    // pFIR->RegisterSource(pl);
-    // pl->RegisterSink(pFIR);
-
-    // pFIR->RegisterSink(pResampler);
-    // pResampler->RegisterSource(pFIR);
-
-    // pSSEQ->RegisterSource(pFIR);
-    // pFIR->RegisterSink(pSSEQ);
-
-    // pSSEQ->RegisterSink(out);
-    // out->RegisterSource(pSSEQ);
-
-    // outAlsa->RegisterSource(pResampler);
-    // pResampler->RegisterSink(outAlsa);
-
-    pl->RegisterSink(pResampler);
-
-    pResampler->RegisterSource(pl);
-
-    pResampler->RegisterSink(outAlsa);
-    pResampler->RegisterSink(out);
-
-    outAlsa->RegisterSource(pResampler);
-    out->RegisterSource(pResampler);
+    pl->RegisterSink(outAlsa);
+    pl->RegisterSink(out);
+    outAlsa->RegisterSource(pl);
+    out->RegisterSource(pl);
 
     DBG(0, "Reg");
 
     out->Preallocate();
     pl->Preallocate();
     outAlsa->Preallocate();
-    pResampler->Preallocate();
     pSSEQ->Preallocate();
     pFIR->Preallocate();
 
     DBG(0, "pre");
     pool->RegisterWork(0, pl);
-    pool->RegisterWork(1, pResampler);
     pool->RegisterWork(2, out);
     pool->RegisterWork(3, outAlsa);
     DBG(0, "reg");
@@ -188,7 +163,6 @@ void DeleteContext() {
     delete out;
     delete outAlsa;
     delete pSSEQ;
-    delete pResampler;
     delete pool;
     delete pFIR;
 }
@@ -258,11 +232,4 @@ JNIEXPORT void JNICALL Java_com_mx_vrok_VrokServices_createThreads(JNIEnv *, job
 }
 JNIEXPORT void JNICALL Java_com_mx_vrok_VrokServices_joinThreads(JNIEnv *, jobject) {
     JoinThreads();
-}
-
-JNIEXPORT void JNICALL Java_com_mx_vrok_VrokServices_setSamplerate(JNIEnv *, jobject, int samplerate) {
-    Vrok::PropertyBase *p =
-            Vrok::ComponentManager::GetSingleton()->GetProperty(pResampler, "output_samplerate");
-    Vrok::ComponentManager::GetSingleton()->SetProperty(pResampler, p, std::to_string(samplerate));
-    // out->SetOutputSamplerate(samplerate);
 }

@@ -3,6 +3,13 @@
 
 #include "bgpoint.h"
 
+BufferGraph::Point::~Point() {
+    delete[] _buffers_on_peak;
+    delete _used_buffers;
+    delete _free_buffers;
+    for (auto *buffer : _buffers) delete buffer;
+}
+
 Buffer *BufferGraph::Point::AcquireBuffer() {
 
     Buffer *b = nullptr;

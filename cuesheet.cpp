@@ -1,3 +1,8 @@
+/**
+ * 2021 Copyright (C) Madura A.
+ *
+ * SPDX-License-Identifier: MIT
+ */
 #include "cuesheet.h"
 
 #include <cstdio>

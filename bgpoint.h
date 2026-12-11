@@ -1,20 +1,7 @@
 /** BufferGraph
  * Copyright (C) Madura A.
  *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Lesser General Public
- * License as published by the Free Software Foundation; either
- * version 2 of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
- * Lesser General Public License for more details.
- *
- * You should have received a copy of the GNU Lesser General
- * Public License along with this program; if not, write to the
- * Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
- * Boston, MA 02111-1307, USA.
+ * SPDX-License-Identifier: MIT
  */
 
 #pragma once
@@ -44,11 +31,13 @@ protected:
     std::vector<Point *> _sinks, _sources;
     size_t _buffer_refs[BUFFERS];
     Queue<Buffer *> *_used_buffers;
-    Buffer **_buffers_on_peak;
+    Buffer **_buffers_on_peak = nullptr;
     BufferConfig _config;
     std::atomic<uint64_t> _cur_stream_id;
 
 public:
+    virtual ~Point();
+
     Point() {
         _cur_stream_id = 0UL;
 

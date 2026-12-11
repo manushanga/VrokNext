@@ -90,19 +90,12 @@ Legacy Qt command interface
 
 ### Currently implemented components and their properties
 
-1. SSEQ (Shibatch Super EQ by Naoki Shibata)  
-    18 band equalizer that has following properties  
-    preamp = [0.0..inf), default: 1.0  
-    band_0 through band_17 = [0.0..inf), default: 1.0
+1. 17-band biquad equalizer (component ID `ShibatchSuperEQ` for compatibility).
+   `Band00` through `Band16` and `Preamp` take gain in dB and default to zero.
+2. The legacy FIR component passes audio through.
 
-2. FIR filter 
-    Despite the name, currently implements a bass enhancer (from Calf plugins for JACK)  
-    dry_vol = [0.0..inf), default: 1.0, dry signal mix level  
-    wet_vol = [0.0..inf), default: 1.0, wet signal mix level  
-    blend = [-10.0..10.0), default: 9.0  
-    drive = [0.0..10.0), default: 1.0  
-    lp_freq = [0.0..20000.0], default: 150.0, low pass frequency  
-    hp_freq = [0.0..20000.0], default: 50.0, high pass frequency  
+The MIT license applies to Madura A.'s code. Bundled third-party code retains
+its own license, including the dr_libs decoders.
 
 Linux - with python support
 ---------------------------

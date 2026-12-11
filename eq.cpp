@@ -1,16 +1,8 @@
+#include "eq.h"
+#include <algorithm>
 #include <cmath>
 
-#include "eq.h"
-
-#define CLIP(__x) (((__x) > 1.0f) ? 1.0f : ((__x) < -1.0f ? -1.0f : (__x)))
-#define DB_TO_A(__db) (std::pow(10.0, ((__db) / 20.0)))
-#define A_TO_DB(__a) (20.0 * std::log((__a)))
-const char *g_eq_desc_temp = "cpu: %s\n"
-                             "fft hw accel: %s\n"
-                             "fft impl: %s\n";
-#define DESC_BUF_LEN 64
-
-vrok::EffectSSEQ::EffectSSEQ() : _sb_paramsroot(nullptr) {
+vrok::EffectSSEQ::EffectSSEQ() {
     ComponentManager *c = ComponentManager::GetSingleton();
 
     c->RegisterComponent(this);
@@ -21,7 +13,6 @@ vrok::EffectSSEQ::EffectSSEQ() : _sb_paramsroot(nullptr) {
         c->RegisterProperty(this, bandname.data(), &_bands[i]);
     }
 
-    memset(&_sb_state, 0, sizeof(SuperEqState));
 
     c->RegisterProperty(this, "Preamp", &_preamp);
 
@@ -29,99 +20,71 @@ vrok::EffectSSEQ::EffectSSEQ() : _sb_paramsroot(nullptr) {
         _bands[i].Set(0.0);
     }
     _preamp.Set(0.0);
-    _desc_buffer.resize(DESC_BUF_LEN);
-    _eq_amp = nullptr;
     _shm = sharedmem_create("vrok.eq.band.values", EQ_BAND_COUNT * sizeof(float));
-    _eq_amp_shm = (float *)_shm->buffer;
-}
-
-bool vrok::EffectSSEQ::EffectRun(Buffer *out_buffer, Buffer **in_buffer_set, int buffer_count) {
-
-    std::lock_guard<std::mutex> lg(_eq_setting_guard);
-
-    BufferConfig *bc = in_buffer_set[0]->GetBufferConfig();
-    int len = bc->frames * bc->channels;
-
-    out_buffer->Reset(bc);
-    real_t *proc = in_buffer_set[0]->GetData();
-    real_t *proc_out = out_buffer->GetData();
-
-    memcpy(proc_out, proc, sizeof(real_t) * len);
-
-    equ_modifySamples_real<real_t>(&_sb_state, (char *)proc_out, bc->frames, bc->channels);
-
-    for (int i = 0; i < EQ_BAND_COUNT; i++) {
-        _eq_amp_shm[i] = _eq_amp[i];
-    }
-
-    return true;
-}
-
-void vrok::EffectSSEQ::PropertyChanged(PropertyBase *property) {
-    std::lock_guard<std::mutex> lg(_eq_setting_guard);
-    BufferConfig *bc = GetBufferConfig();
-    void *params = paramlist_alloc();
-    float sb_bands_copy[EQ_BAND_COUNT];
-
-    for (int i = 0; i < EQ_BAND_COUNT; i++) {
-        sb_bands_copy[i] = DB_TO_A(_bands[i].Get() + _preamp.Get());
-    }
-
-    DBG(0, "eq sr " << bc->samplerate)
-
-    equ_makeTable(&_sb_state, sb_bands_copy, params, bc->samplerate);
-    if (_sb_paramsroot)
-        paramlist_free(_sb_paramsroot);
-    _sb_paramsroot = params;
-}
-
-bool vrok::EffectSSEQ::BufferConfigChange(BufferConfig *config) {
-    std::lock_guard<std::mutex> lg(_eq_setting_guard);
-
-    DBG(0, "000000000oo");
-    //*config->Print();
-    void *params = paramlist_alloc();
-    float sb_bands_copy[EQ_BAND_COUNT];
-
-    for (int i = 0; i < EQ_BAND_COUNT; i++) {
-        sb_bands_copy[i] = DB_TO_A(_bands[i].Get() + _preamp.Get());
-        DBG(0, "band_" << i << " " << sb_bands_copy[i] << " " << _bands[i].Get() + _preamp.Get());
-    }
-
-    // equ_quit();
-    equ_clearbuf(&_sb_state);
-    equ_init(&_sb_state, 12, config->channels);
-    _eq_amp = equ_band_amplitudes(&_sb_state);
-
-    DBG(0, "eq sr " << config->samplerate)
-
-    equ_makeTable(&_sb_state, sb_bands_copy, params, config->samplerate);
-    if (_sb_paramsroot)
-        paramlist_free(_sb_paramsroot);
-    _sb_paramsroot = params;
-
-    return true;
 }
 
 vrok::EffectSSEQ::~EffectSSEQ() {
-    equ_quit(&_sb_state);
     sharedmem_destroy(_shm);
 }
 
+void vrok::EffectSSEQ::UpdateFilters() {
+    _gain = std::pow(10.0, _preamp.Get() / 20.0);
+    _activeBands = 0;
+    for (int i = 0; i < EQ_BAND_COUNT; ++i) {
+        // Half-octave centers. Use a normalized bandpass in each peaking stage.
+        const double center = 55.0 * std::exp2(i * 0.5);
+        if (center >= _sampleRate * 0.5) break;
+        const double amplitude = std::pow(10.0, _bands[i].Get() / 40.0);
+        _mix[i] = amplitude * amplitude - 1.0;
+        for (auto &channel : _filters)
+            channel[i].setParams(center, _sampleRate, 2.871 * amplitude);
+        ++_activeBands;
+    }
+}
+
+void vrok::EffectSSEQ::PropertyChanged(PropertyBase *) {
+    std::lock_guard<std::mutex> lock(_eq_setting_guard);
+    UpdateFilters();
+}
+
+bool vrok::EffectSSEQ::BufferConfigChange(BufferConfig *config) {
+    std::lock_guard<std::mutex> lock(_eq_setting_guard);
+    if (config->channels <= 0 || config->samplerate <= 0) return false;
+    _sampleRate = config->samplerate;
+    _filters.assign(config->channels, {});
+    UpdateFilters();
+    return true;
+}
+
+bool vrok::EffectSSEQ::EffectRun(Buffer *out, Buffer **inputs, int count) {
+    if (count != 1) return false;
+    std::lock_guard<std::mutex> lock(_eq_setting_guard);
+    auto *config = inputs[0]->GetBufferConfig();
+    if (config->channels <= 0 || config->samplerate <= 0) return false;
+    if (_sampleRate != config->samplerate || _filters.size() != size_t(config->channels)) {
+        _sampleRate = config->samplerate;
+        _filters.assign(config->channels, {});
+        UpdateFilters();
+    }
+    out->Reset(config);
+    float peaks[EQ_BAND_COUNT]{};
+    auto *src = inputs[0]->GetData();
+    auto *dst = out->GetData();
+    for (int frame = 0; frame < config->frames; ++frame) {
+        for (auto &channel : _filters) {
+            double sample = *src++ * _gain;
+            for (int i = 0; i < _activeBands; ++i) {
+                const double band = channel[i].process(sample);
+                sample += _mix[i] * band;
+                peaks[i] = std::max(peaks[i], float(std::abs(band)));
+            }
+            *dst++ = sample;
+        }
+    }
+    std::copy_n(peaks, EQ_BAND_COUNT, static_cast<float *>(_shm->buffer));
+    return true;
+}
+
 const char *vrok::EffectSSEQ::Description() {
-    std::string cpu;
-#if defined(__arm__)
-    cpu = "arm";
-#elif defined(__aarch64__)
-    cpu = "aarch64";
-#elif defined(__x86_64__)
-    cpu = "x86_64";
-#else
-    cpu = "generic";
-#endif
-
-    snprintf(_desc_buffer.data(), DESC_BUF_LEN, g_eq_desc_temp, cpu.c_str(), equ_fftAccel(&_sb_state),
-             equ_fftImpl(&_sb_state));
-
-    return _desc_buffer.data();
+    return "17-band biquad equalizer";
 }

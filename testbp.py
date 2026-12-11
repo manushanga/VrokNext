@@ -1,19 +1,18 @@
+# Python test
+# 2021 Copyright (C) Madura A.
+#
+# SPDX-License-Identifier: MIT
 
-print("sss")
+
 import os, random, sys
 import vrok
 import time
 import threading
 import numpy
 import pyaudio as pa
-import mpris_server as ms
 import cuesheet as cs
 from datetime import datetime
 
-from mpris_server.adapters import MprisAdapter
-from mpris_server.events import EventAdapter
-from mpris_server.server import Server
-from mpris_server.base import PlayState
 from gi.repository import GLib as glib
 
 def get_file_list(path):
